@@ -1,0 +1,59 @@
+add_grocery_item:
+  fields:
+    item:
+      required: true
+      example: Paper towels
+      selector:
+        text:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: simmer
+
+plan_meal:
+  fields:
+    date:
+      example: "2026-12-15"
+      selector:
+        date:
+    meal_type:
+      default: dinner
+      selector:
+        select:
+          translation_key: meal_type
+          options:
+            - breakfast
+            - lunch
+            - dinner
+            - snack
+    recipe:
+      example: Chicken tikka
+      selector:
+        text:
+    text:
+      example: Pizza night
+      selector:
+        text:
+    servings:
+      selector:
+        number:
+          min: 1
+          max: 50
+          mode: box
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: simmer
+
+import_recipe:
+  fields:
+    url:
+      required: true
+      example: https://www.example.com/recipes/chicken-tikka
+      selector:
+        text:
+          type: url
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: simmer
