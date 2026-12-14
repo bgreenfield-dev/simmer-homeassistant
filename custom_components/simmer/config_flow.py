@@ -49,7 +49,12 @@ class SimmerConfigFlow(ConfigFlow, domain=DOMAIN):
             vol.Schema({vol.Required(CONF_URL): str, vol.Required(CONF_CODE): str}),
             user_input or {},
         )
-        return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
+        return self.async_show_form(
+            step_id="user",
+            data_schema=schema,
+            errors=errors,
+            description_placeholders={"example_url": "https://simmer.example.com"},
+        )
 
     async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
         return await self.async_step_reauth_confirm()
