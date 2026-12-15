@@ -10,9 +10,14 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import async_capture_events, async_fire_time_changed
+from pytest_homeassistant_custom_component.common import (
+    async_capture_events,
+    async_fire_time_changed,
+    async_mock_service,
+)
 
 from custom_components.simmer.const import DOMAIN
+from fake_simmer import SLOT
 
 
 async def test_meal_and_list_sensors(hass: HomeAssistant, loaded) -> None:
@@ -61,7 +66,7 @@ async def test_services_send_who_asked(hass: HomeAssistant, loaded) -> None:
         ("meal", {"date": "2026-12-15", "meal_type": "dinner", "recipe_id": 17, "servings": 6}, "ha-user-1"),
         ("import", "https://example.com/r", None),
     ]
-    assert result == {"title": "Chicken tikka", "date": "2026-12-15"}
+    assert result == {"title": "Chicken tikka", "date": "2026-12-15", "time": None, "notes": None}
 
 
 async def test_plan_meal_needs_a_clear_recipe(hass: HomeAssistant, loaded) -> None:
@@ -79,6 +84,74 @@ async def test_plan_meal_needs_a_clear_recipe(hass: HomeAssistant, loaded) -> No
     meal = loaded.runtime_data.client.writes[-1][1]
     assert meal["text"] == "Pizza night"
     assert meal["date"] == dt_util.now().date().isoformat()
+
+
+async def test_note_meals_with_a_time_and_notes_and_clearing(hass: HomeAssistant, loaded) -> None:
+    fake = loaded.runtime_data.client
+    result = await hass.services.async_call(
+        DOMAIN,
+        "plan_meal",
+        {"date": "2026-12-15", "note": "Tacos", "time": "18:30", "notes": "Thaw the chicken",
+         "replace": True},
+        blocking=True,
+        return_response=True,
+    )  # fmt: skip
+    assert fake.writes[-1][1] == {
+        "date": "2026-12-15", "meal_type": "dinner", "text": "Tacos", "time": "18:30",
+        "notes": "Thaw the chicken", "replace": True,
+    }  # fmt: skip
+    assert result["time"] == "18:30" and result["notes"] == "Thaw the chicken"
+    await hass.services.async_call(DOMAIN, "clear_meal", {"date": "2026-12-15"}, blocking=True)
+    assert fake.writes[-1] == ("clear", ("2026-12-15", "dinner"), None)
+
+
+async def test_tonight_shows_a_note_meal_time_and_notes(hass: HomeAssistant, loaded) -> None:
+    fake = loaded.runtime_data.client
+    fake.state_data["today"]["meals"] = [
+        {**SLOT, "title": "Tacos", "kind": "note", "recipe_id": None, "time": "18:30",
+         "notes": "Thaw the chicken"}
+    ]  # fmt: skip
+    await loaded.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    tonight = hass.states.get("sensor.simmer_tonight")
+    assert tonight.state == "Tacos"
+    assert (tonight.attributes["kind"], tonight.attributes["time"]) == ("note", "18:30")
+    assert tonight.attributes["notes"] == "Thaw the chicken"
+
+
+async def test_notifications_reach_courier_and_the_bus(
+    hass: HomeAssistant, loaded, hass_client_no_auth
+) -> None:
+    fake = loaded.runtime_data.client
+    await hass.async_block_till_done()
+    hook = loaded.data["webhook_id"]
+    assert fake.webhook_id == hook
+
+    sent = async_mock_service(hass, "courier", "send")
+    hass.states.async_set("person.sam", "home", {"user_id": "ha-sam"})
+    fired = async_capture_events(hass, "simmer_notification")
+    client = await hass_client_no_auth()
+    payload = {
+        "event": "list_ready", "title": "Groceries ready", "message": "12 items",
+        "url": "https://simmer.example.com/groceries",
+        "people": [{"name": "Alex", "ha_user_id": "ha-alex"}],
+        "subject": {"name": "Sam", "ha_user_id": "ha-sam"},
+    }  # fmt: skip
+    resp = await client.post(f"/api/webhook/{hook}", json=payload)
+    assert resp.status == 200
+    await hass.async_block_till_done()
+    assert fired[0].data["event"] == "list_ready" and fired[0].data["subject"] == "Sam"
+    assert sent[0].data == {
+        "notification": "simmer_list_ready", "title": "Groceries ready", "message": "12 items",
+        "url": "https://simmer.example.com/groceries", "subject": "person.sam",
+        "variables": {"simmer": fired[0].data},
+    }  # fmt: skip
+
+    # A blank option sends it nowhere but the bus.
+    hass.config_entries.async_update_entry(loaded, options={"courier_list_ready": ""})
+    await client.post(f"/api/webhook/{hook}", json=payload)
+    await hass.async_block_till_done()
+    assert len(sent) == 1 and len(fired) == 2
 
 
 async def test_live_events_fire_and_refresh(hass: HomeAssistant, loaded) -> None:

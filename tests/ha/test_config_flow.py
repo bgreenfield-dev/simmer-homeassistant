@@ -73,3 +73,14 @@ async def test_pairs_again_after_a_revoke(hass: HomeAssistant, loaded) -> None:
         )
     assert done["reason"] == "reauth_successful"
     assert loaded.data["token"] == "smr_ha_new"
+
+
+async def test_options_pick_courier_notifications(hass: HomeAssistant, loaded) -> None:
+    flow = await hass.config_entries.options.async_init(loaded.entry_id)
+    assert flow["step_id"] == "init"
+    done = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"courier_list_ready": " groceries ", "courier_shopping": "shopping"}
+    )
+    assert done["type"] is FlowResultType.CREATE_ENTRY
+    assert loaded.options["courier_list_ready"] == "groceries"
+    assert loaded.options["courier_ideas"] == ""  # left blank: none

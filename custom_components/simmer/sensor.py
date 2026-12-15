@@ -15,7 +15,7 @@ from .client import meals_of, titles
 from .entity import SimmerEntity
 
 # What a meal sensor shows besides its title, from the first slot.
-SLOT_ATTRS = ("recipe_id", "url", "image_url", "prep_min", "cook_min", "servings", "eaters")
+SLOT_ATTRS = ("kind", "time", "notes", "recipe_id", "url", "image_url", "prep_min", "cook_min", "servings", "eaters")
 
 
 @dataclass(frozen=True, kw_only=True)

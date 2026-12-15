@@ -99,7 +99,7 @@
     },
     "plan_meal": {
       "name": "Plan a meal",
-      "description": "Puts a recipe or a free-text meal on Simmer's plan.",
+      "description": "Puts a recipe or a note (a meal without a recipe) on Simmer's plan.",
       "fields": {
         "date": {
           "name": "Date",
@@ -113,13 +113,47 @@
           "name": "Recipe",
           "description": "A recipe's title in Simmer. An exact title wins; otherwise it must match only one recipe."
         },
+        "note": {
+          "name": "Note",
+          "description": "A meal without a recipe, like \"Tacos\". Use this or a recipe."
+        },
         "text": {
           "name": "Text",
-          "description": "A meal without a recipe, like \"Leftovers\". Use this or a recipe."
+          "description": "The older name for Note."
+        },
+        "time": {
+          "name": "Time",
+          "description": "When it's eaten."
+        },
+        "notes": {
+          "name": "Notes",
+          "description": "Anything the cook should know."
         },
         "servings": {
           "name": "Servings",
           "description": "Without a number, the household's default."
+        },
+        "replace": {
+          "name": "Replace",
+          "description": "Take the place of whatever that meal already has that day."
+        },
+        "config_entry_id": {
+          "name": "Simmer",
+          "description": "Which household, when there's more than one."
+        }
+      }
+    },
+    "clear_meal": {
+      "name": "Clear a meal",
+      "description": "Takes a day's meal off Simmer's plan.",
+      "fields": {
+        "date": {
+          "name": "Date",
+          "description": "Which day. Without one, today."
+        },
+        "meal_type": {
+          "name": "Meal",
+          "description": "Breakfast, lunch, dinner or snack."
         },
         "config_entry_id": {
           "name": "Simmer",
@@ -138,6 +172,21 @@
         "config_entry_id": {
           "name": "Simmer",
           "description": "Which household, when there's more than one."
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Notifications",
+        "description": "Simmer's notifications go to these Courier notifications, which decide who gets them. Leave one blank to send it nowhere. Every one also fires simmer_notification.",
+        "data": {
+          "courier_list_ready": "Grocery list ready",
+          "courier_shopping": "Someone starts shopping",
+          "courier_ideas": "New ideas",
+          "courier_idea_decided": "Idea approved or dismissed",
+          "courier_plan_changed": "Plan changed"
         }
       }
     }

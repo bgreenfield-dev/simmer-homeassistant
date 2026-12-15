@@ -57,6 +57,9 @@ class FakeSimmer:
         self.app.router.add_post("/api/ha/grocery/items", self.write)
         self.app.router.add_post("/api/ha/meals", self.write)
         self.app.router.add_post("/api/ha/recipes/import", self.write)
+        self.app.router.add_delete("/api/ha/meals", self.clear)
+        self.app.router.add_put("/api/ha/notifications", self.hook)
+        self.app.router.add_delete("/api/ha/notifications", self.hook)
 
     def _auth(self, request: web.Request) -> None:
         if request.headers.get("Authorization") != f"Bearer {TOKEN}":
@@ -92,6 +95,17 @@ class FakeSimmer:
         if request.path.endswith("/meals"):
             return web.json_response({**SLOT, **body, "title": body.get("text") or "Chicken tikka"}, status=201)
         return web.json_response({"id": 11}, status=201)
+
+    async def clear(self, request: web.Request) -> web.Response:
+        self._auth(request)
+        self.calls.append(("DELETE", "/meals", dict(request.query), request.headers.get("X-HA-User")))
+        return web.Response(status=204)
+
+    async def hook(self, request: web.Request) -> web.Response:
+        self._auth(request)
+        body = await request.json() if request.method == "PUT" else None
+        self.calls.append((request.method, "/notifications", body, None))
+        return web.Response(status=204)
 
     async def stream(self, request: web.Request) -> web.StreamResponse:
         self._auth(request)

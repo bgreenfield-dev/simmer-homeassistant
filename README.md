@@ -26,7 +26,7 @@ Assistant asks for a new code.
 
 | Entity | What it shows |
 |---|---|
-| `sensor.simmer_tonight` | Tonight's dinner; attributes `eaters`, `prep_min`, `cook_min`, `servings`, `url`, and its photo as the picture |
+| `sensor.simmer_tonight` | Tonight's dinner; attributes `kind` (`recipe` or `note`), `time`, `notes`, `eaters`, `prep_min`, `cook_min`, `servings`, `url`, and its photo as the picture |
 | `sensor.simmer_breakfast`, `sensor.simmer_lunch` | Today's breakfast and lunch |
 | `sensor.simmer_tomorrow` | Tomorrow's dinner |
 | `sensor.simmer_grocery_list` | Items left on the active list; attribute `items` |
@@ -68,12 +68,23 @@ action: simmer.plan_meal
 data:
   date: "2026-12-15"        # optional, today without it
   meal_type: dinner         # breakfast, lunch, dinner or snack; dinner without it
-  recipe: Chicken tikka     # a recipe's title; or text: Pizza night
+  recipe: Chicken tikka     # a recipe's title; or note: Tacos (a meal without a recipe)
+  time: "18:00"             # optional
+  notes: Thaw the chicken   # optional
   servings: 6               # optional
+  replace: true             # optional: take the place of what that meal already has that day
 ```
 
-`plan_meal` answers `{title, date}` when asked for a response. An exact title wins; a name that
-matches several recipes is refused with their titles.
+`plan_meal` answers `{title, date, time, notes}` when asked for a response. An exact title wins;
+a name that matches several recipes is refused with their titles. `text` still works as `note`'s
+older name.
+
+```yaml
+action: simmer.clear_meal
+data:
+  date: "2026-12-15"        # optional, today without it
+  meal_type: dinner         # dinner without it
+```
 
 ```yaml
 action: simmer.import_recipe
@@ -104,6 +115,29 @@ actions:
     data:
       message: "{{ trigger.event.data.name }} is ready to shop."
 ```
+
+## Notifications
+
+Simmer posts its notifications to a webhook the integration registers when it starts. Each one
+fires `simmer_notification` on the bus with `event`, `title`, `message`, `url`, `people` (who
+Simmer would have told) and `subject` (who caused it). When
+Courier is installed it also goes to a Courier notification, which decides who gets it:
+
+| Simmer event | Courier notification (default) |
+|---|---|
+| `list_ready` | `simmer_list_ready` |
+| `shopping` | `simmer_shopping` |
+| `ideas` | `simmer_ideas` |
+| `idea_decided` | `simmer_idea_decided` |
+| `plan_changed` | `simmer_plan_changed` |
+
+Change these under the integration's **Configure**; a blank one goes only to the bus. Courier
+gets Simmer's `title`, `message` and `url`, the `subject`'s person, and everything above as the
+`simmer` variable. The dinner reminder is Home Assistant's own: point it at
+`sensor.simmer_tonight`.
+
+In Simmer, each person picks **Send by** on their Notifications page: Simmer's own push, Home
+Assistant, or both.
 
 ## What Simmer serves
 
@@ -144,11 +178,12 @@ for a count sensor and dashboards; there is no to-do sync.
 Slot:
 ```json
 {"id": 41, "date": "2026-12-14", "meal_type": "dinner", "title": "Chicken tikka",
- "recipe_id": 17, "url": "https://simmer.example.com/recipes/17", "image_url": "https://…/17.webp",
+ "kind": "recipe", "time": "18:00", "notes": null, "recipe_id": 17, "url": "https://simmer.example.com/recipes/17", "image_url": "https://…/17.webp",
  "prep_min": 15, "cook_min": 30, "servings": 4, "eaters": ["Sam", "Alex"]}
 ```
-`meal_type` is `breakfast`, `lunch`, `dinner` or `snack`. Free-text meals have `recipe_id`,
-`image_url`, `prep_min`, `cook_min` null and `url` pointing at the plan day.
+`meal_type` is `breakfast`, `lunch`, `dinner` or `snack`. Notes (`kind: note`, meals without a
+recipe) have `recipe_id`, `image_url`, `prep_min`, `cook_min` null and `url` pointing at the plan
+day. `time` is `HH:MM` or null.
 
 `GET /api/ha/meals?start=YYYY-MM-DD&end=YYYY-MM-DD` (end inclusive, max 62 days) → `{"meals": [Slot]}`
 
@@ -168,7 +203,9 @@ Each write may carry `X-HA-User: <Home Assistant user id>` (from the service cal
 Simmer looks it up in `users.ha_user_id` to record who did it, else uses the token's owner.
 
 - `POST /api/ha/grocery/items` `{"text": "Paper towels"}` → `201 {"id": 10}` (adds to the active list, creating one if none)
-- `POST /api/ha/meals` `{"date": "2026-12-15", "meal_type": "dinner", "recipe_id": 17}` or `{"…", "text": "Pizza night"}`, optional `"servings"` → `201 Slot`
+- `POST /api/ha/meals` `{"date": "2026-12-15", "meal_type": "dinner", "recipe_id": 17}` or `{"…", "text": "Pizza night"}`, optional `"time": "18:00"`, `"notes"`, `"servings"`, `"replace": true` → `201 Slot`
+- `DELETE /api/ha/meals?date=2026-12-15&meal_type=dinner` → `204`
+- `PUT /api/ha/notifications` `{"webhook_id": "…"}` → `204`: Simmer posts notifications to `<HA address>/api/webhook/<id>`; `DELETE` stops it
 - `POST /api/ha/recipes/import` `{"url": "https://…"}` → `202 {"job_id": 55}` (lands as a draft for review)
 
 Errors: `{"detail": "…"}` with 400/404/409/422, shown to the HA user as the service's error.
