@@ -2,7 +2,8 @@
 
 Simmer is the source of truth. The integration reads its state through /api/ha, follows its
 live events when Simmer has them, and sends the few things worth doing from Home Assistant
-(add to the grocery list, plan a meal, import a recipe) back to it.
+(add to the grocery list, plan or clear a meal, import a recipe) back to it. Simmer's
+notifications come in on a webhook and go on to Courier (notify.py).
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.util import dt as dt_util
 
+from . import notify
 from .client import SimmerAuthError, SimmerClient, SimmerError
 from .const import CONF_TOKEN, CONF_URL, DOMAIN, MEAL_TYPES, PLATFORMS
 from .coordinator import SimmerCoordinator
@@ -36,12 +38,24 @@ PLAN_MEAL_SCHEMA = vol.All(
             vol.Optional("date"): cv.date,
             vol.Optional("meal_type", default="dinner"): vol.In(MEAL_TYPES),
             vol.Exclusive("recipe", "what"): cv.string,
+            # A note: a meal without a recipe. "text" is its older name.
+            vol.Exclusive("note", "what"): cv.string,
             vol.Exclusive("text", "what"): cv.string,
+            vol.Optional("time"): cv.time,
+            vol.Optional("notes"): vol.All(cv.string, vol.Length(max=200)),
             vol.Optional("servings"): vol.All(vol.Coerce(int), vol.Range(min=1, max=50)),
+            vol.Optional("replace", default=False): cv.boolean,
             ENTRY: cv.string,
         }
     ),
-    cv.has_at_least_one_key("recipe", "text"),
+    cv.has_at_least_one_key("recipe", "note", "text"),
+)
+CLEAR_MEAL_SCHEMA = vol.Schema(
+    {
+        vol.Optional("date"): cv.date,
+        vol.Optional("meal_type", default="dinner"): vol.In(MEAL_TYPES),
+        ENTRY: cv.string,
+    }
 )
 IMPORT_SCHEMA = vol.Schema({vol.Required("url"): cv.url, ENTRY: cv.string})
 
@@ -79,7 +93,7 @@ async def _pick_recipe(client: SimmerClient, name: str) -> dict[str, Any]:
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """simmer.add_grocery_item, simmer.plan_meal and simmer.import_recipe."""
+    """simmer.add_grocery_item, simmer.plan_meal, simmer.clear_meal and simmer.import_recipe."""
 
     async def run(call: ServiceCall, action) -> Any:
         coordinator = _entry(hass, call).runtime_data
@@ -107,13 +121,28 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             if "recipe" in call.data:
                 meal["recipe_id"] = (await _pick_recipe(client, call.data["recipe"]))["id"]
             else:
-                meal["text"] = call.data["text"]
+                meal["text"] = call.data.get("note") or call.data["text"]
+            if "time" in call.data:
+                meal["time"] = call.data["time"].strftime("%H:%M")
+            if call.data.get("notes", "").strip():
+                meal["notes"] = call.data["notes"].strip()
             if "servings" in call.data:
                 meal["servings"] = call.data["servings"]
+            if call.data["replace"]:
+                meal["replace"] = True
             return await client.plan_meal(meal, who)
 
         slot = await run(call, action)
-        return {"title": slot.get("title"), "date": slot.get("date", day.isoformat())}
+        return {
+            "title": slot.get("title"),
+            "date": slot.get("date", day.isoformat()),
+            "time": slot.get("time"),
+            "notes": slot.get("notes"),
+        }
+
+    async def clear_meal(call: ServiceCall) -> None:
+        day: date = call.data.get("date") or dt_util.now().date()
+        await run(call, lambda c, who: c.clear_meal(day.isoformat(), call.data["meal_type"], who))
 
     async def import_recipe(call: ServiceCall) -> None:
         await run(call, lambda c, who: c.import_recipe(call.data["url"], who))
@@ -122,6 +151,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     hass.services.async_register(
         DOMAIN, "plan_meal", plan_meal, PLAN_MEAL_SCHEMA, supports_response=SupportsResponse.OPTIONAL
     )
+    hass.services.async_register(DOMAIN, "clear_meal", clear_meal, CLEAR_MEAL_SCHEMA)
     hass.services.async_register(DOMAIN, "import_recipe", import_recipe, IMPORT_SCHEMA)
     return True
 
@@ -135,9 +165,22 @@ async def async_setup_entry(hass: HomeAssistant, entry: SimmerConfigEntry) -> bo
     entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     coordinator.start_listening()
+    await notify.async_setup(hass, entry)
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: SimmerConfigEntry) -> bool:
+    notify.async_unload(hass, entry)
     await entry.runtime_data.stop_listening()
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: SimmerConfigEntry) -> None:
+    """Removed from Home Assistant: Simmer stops posting notifications here."""
+    client = SimmerClient(
+        async_get_clientsession(hass), entry.data[CONF_URL], entry.data[CONF_TOKEN]
+    )
+    try:
+        await client.drop_webhook()
+    except SimmerError:
+        pass

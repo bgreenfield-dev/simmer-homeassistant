@@ -92,6 +92,18 @@ async def test_writes_say_who(simmer) -> None:
     ]
 
 
+async def test_clears_meals_and_registers_the_webhook(simmer) -> None:
+    client = SimmerClient(simmer.session, simmer.url, TOKEN)
+    await client.clear_meal("2026-12-15", "dinner", "ha-user-1")
+    await client.register_webhook("abc123")
+    await client.drop_webhook()
+    assert simmer.calls == [
+        ("DELETE", "/meals", {"date": "2026-12-15", "meal_type": "dinner"}, "ha-user-1"),
+        ("PUT", "/notifications", {"webhook_id": "abc123"}, None),
+        ("DELETE", "/notifications", None, None),
+    ]
+
+
 async def test_follows_live_events(simmer) -> None:
     client = SimmerClient(simmer.session, simmer.url, TOKEN)
     await simmer.events.put(("list_ready", {"list_id": 3, "name": "This week"}))

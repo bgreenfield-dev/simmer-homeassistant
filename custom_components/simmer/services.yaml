@@ -30,8 +30,19 @@ plan_meal:
       example: Chicken tikka
       selector:
         text:
+    note:
+      example: Tacos
+      selector:
+        text:
     text:
-      example: Pizza night
+      selector:
+        text:
+    time:
+      example: "18:00:00"
+      selector:
+        time:
+    notes:
+      example: Thaw the chicken
       selector:
         text:
     servings:
@@ -40,6 +51,31 @@ plan_meal:
           min: 1
           max: 50
           mode: box
+    replace:
+      default: false
+      selector:
+        boolean:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: simmer
+
+clear_meal:
+  fields:
+    date:
+      example: "2026-12-15"
+      selector:
+        date:
+    meal_type:
+      default: dinner
+      selector:
+        select:
+          translation_key: meal_type
+          options:
+            - breakfast
+            - lunch
+            - dinner
+            - snack
     config_entry_id:
       selector:
         config_entry:

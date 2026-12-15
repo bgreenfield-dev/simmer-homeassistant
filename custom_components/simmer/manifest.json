@@ -1,12 +1,20 @@
 {
   "domain": "simmer",
   "name": "Simmer",
-  "codeowners": ["@bgreenfield1802"],
+  "after_dependencies": [
+    "person"
+  ],
+  "codeowners": [
+    "@bgreenfield1802"
+  ],
   "config_flow": true,
+  "dependencies": [
+    "webhook"
+  ],
   "documentation": "https://github.com/bgreenfield-dev/simmer-homeassistant",
   "integration_type": "service",
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/bgreenfield-dev/simmer-homeassistant/issues",
   "requirements": [],
-  "version": "0.1.0"
+  "version": "0.2.0"
 }

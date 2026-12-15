@@ -144,6 +144,18 @@ class SimmerClient:
     async def plan_meal(self, meal: dict[str, Any], ha_user: str | None = None) -> dict[str, Any]:
         return await self._request("POST", "/meals", body=meal, ha_user=ha_user) or {}
 
+    async def clear_meal(self, day: str, meal_type: str, ha_user: str | None = None) -> None:
+        await self._request(
+            "DELETE", "/meals", params={"date": day, "meal_type": meal_type}, ha_user=ha_user
+        )
+
+    async def register_webhook(self, webhook_id: str) -> None:
+        """Simmer posts its notifications to this webhook from now on."""
+        await self._request("PUT", "/notifications", body={"webhook_id": webhook_id})
+
+    async def drop_webhook(self) -> None:
+        await self._request("DELETE", "/notifications")
+
     async def import_recipe(self, url: str, ha_user: str | None = None) -> dict[str, Any]:
         return await self._request(
             "POST", "/recipes/import", body={"url": url}, ha_user=ha_user

@@ -45,6 +45,7 @@ class FakeClient:
         self.revoked = False
         self.queue: asyncio.Queue[tuple[str, dict]] = asyncio.Queue()
         self.has_events = True
+        self.webhook_id: str | None = None
         self.recipe_list = [
             {"id": 17, "title": "Chicken tikka"},
             {"id": 18, "title": "Chicken tikka masala"},
@@ -71,6 +72,15 @@ class FakeClient:
     async def plan_meal(self, meal: dict[str, Any], ha_user=None) -> dict[str, Any]:
         self.writes.append(("meal", meal, ha_user))
         return {**SLOT, **meal, "title": meal.get("text") or "Chicken tikka"}
+
+    async def clear_meal(self, day: str, meal_type: str, ha_user=None) -> None:
+        self.writes.append(("clear", (day, meal_type), ha_user))
+
+    async def register_webhook(self, webhook_id: str) -> None:
+        self.webhook_id = webhook_id
+
+    async def drop_webhook(self) -> None:
+        self.webhook_id = None
 
     async def import_recipe(self, url: str, ha_user=None) -> dict[str, Any]:
         self.writes.append(("import", url, ha_user))

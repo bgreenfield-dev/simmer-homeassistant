@@ -9,17 +9,23 @@ from collections.abc import Mapping
 from typing import Any
 
 import voluptuous as vol
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
+from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .client import SimmerAuthError, SimmerError, clean_url, pair
-from .const import CONF_CODE, CONF_TOKEN, CONF_URL, DOMAIN
+from .const import CONF_CODE, CONF_TOKEN, CONF_URL, COURIER_PREFIX, DOMAIN, NOTIFICATIONS
 
 CODE = vol.Schema({vol.Required(CONF_CODE): str})
 
 
 class SimmerConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 1
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> SimmerOptionsFlow:
+        return SimmerOptionsFlow()
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
@@ -83,3 +89,32 @@ class SimmerConfigFlow(ConfigFlow, domain=DOMAIN):
             errors=errors,
             description_placeholders={"url": entry.data[CONF_URL]},
         )
+
+
+class SimmerOptionsFlow(OptionsFlow):
+    """Which Courier notification each of Simmer's notifications goes to; blank for none."""
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if user_input is not None:
+            # A cleared field is left out of user_input: that means none, not the default.
+            return self.async_create_entry(
+                data={
+                    f"{COURIER_PREFIX}{e}": str(user_input.get(f"{COURIER_PREFIX}{e}", "")).strip()
+                    for e in NOTIFICATIONS
+                }
+            )
+        options = self.config_entry.options
+        schema = vol.Schema(
+            {
+                vol.Optional(
+                    f"{COURIER_PREFIX}{event}",
+                    description={
+                        "suggested_value": options.get(
+                            f"{COURIER_PREFIX}{event}", f"{DOMAIN}_{event}"
+                        )
+                    },
+                ): str
+                for event in NOTIFICATIONS
+            }
+        )
+        return self.async_show_form(step_id="init", data_schema=schema)
